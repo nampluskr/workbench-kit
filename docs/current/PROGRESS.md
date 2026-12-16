@@ -33,6 +33,17 @@
 > 사용자가 직접 테스트한다. 아래 각 항목의 "반대 벤더 검증은 아직 받지 않았다"는
 > 특이사항은 이 지시에 따른 것이며, 뒤에 검증을 받아야 할 누락이 아니다.
 
+- **두 호스트 v0.4.0 실행 파일 재생성** (2026-10-04, 사용자 요청)
+  - 무엇을 했나: 공통 Vite 산출물을 새로 빌드한 뒤 Electron NSIS 설치 파일·포터블 폴더와 pywebview one-folder 실행 파일을 각각 생성했다. pywebview 창 관리 수정이 포함됐다.
+  - 산출물: `dist-exe/Workbench Kit Setup 0.4.0.exe`, `dist-exe/win-unpacked/Workbench Kit.exe`, `dist-py/workbench-kit/workbench-kit.exe`.
+  - 검증: 두 패키징 명령 성공. 실제 Electron exe smoke에서 UI 로드·Ready 상태 확인. pywebview exe 창 스타일·최대화 영역 검사 통과. pywebview에 포함된 공통 프런트엔드 6개 파일의 SHA-256이 빌드 산출물과 전부 일치한다.
+
+- **패키징된 pywebview의 Win+좌우 스냅 복원** (2026-10-04, 사용자 보고·수정 요청)
+  - 무엇을 했나: PyInstaller 진입점의 상대 import를 `src.hosts.pywebview.window_chrome` 절대 import로 바꾸고 spec의 모듈 검색 경로에 프로젝트 루트를 지정했다. drag patch 실패는 스냅 복원과 분리하고, 네이티브 설정 오류 출력은 창 전용 실행에서 `sys.stderr`가 없을 때도 안전하게 처리한다. 복원 코드가 활성화되면서 재현된 최대화 영역 초과는 `WM_GETMINMAXINFO`에서 작업 영역 위치·크기를 지정해 보완했다. pywebview 실행 파일을 재빌드했다.
+  - 결과: 실제 패키지 창의 스타일 `0x16050000`에서 `WS_THICKFRAME`·`WS_MAXIMIZEBOX` 복원과 기본 제목줄 부재를 확인했다. 최대화 client 영역은 수정 전 `(-7, -7, 1927, 1087)`, 수정 후 작업 영역과 같은 `(0, 0, 1920, 1032)`다. Electron·공통 렌더러 변경은 없다.
+  - 검증: `scripts/verify-window-management-py.py`는 직접 시작한 패키지 프로세스의 실제 창 스타일·최대화 client 영역을 검사하고 해당 프로세스만 종료한다. 검사, 소스 호스트 smoke test, `verify:dist`, `verify:phase2`, `typecheck`, Python 컴파일, `git diff --check` 통과. PYZ 목록에서 복원 모듈 포함을 확인했다. 세션 리뷰와 추가 반대 벤더 리뷰는 `docs/reviews/A34.md`에 기록한다.
+  - 사용자 확인: 2026-10-04 수정 빌드에서 Win+좌우 창 배치가 정상 작동한다고 확인했다. 자동 검사는 창 스타일과 최대화 영역을, 실제 키보드 동작은 사용자 확인으로 검증했다.
+
 - **rendered 탭에서 F4가 듣지 않던 문제** (2026-09-25, 사용자 보고)
   - 무엇을 했나: F3로 editor → rendered로 바꾸면 탭 내용 요소가 통째로 교체되면서 포커스가 `<body>`로 떨어져, F3/F4 처리기가 "파일 보기에 포커스 없음"으로 보고 키를 무시했다. `setActivePanelMode`가 모드 전환 뒤, 포커스가 그 탭 안·`<body>`·상태표시줄 모드 버튼에 있었던 경우에만 새 보기로 포커스를 넘기게 했다(`focusPanelContent`). 보기 자신의 focus가 없으면(파일 editor) 탭 내용 상자에 포커스를 준다. 파일 보기에는 focus 처리기를 새로 달지 않았다 — 탐색기에서 파일을 열 때 트리 포커스를 뺏지 않기 위해서다. 종류가 바뀔 때 이전 보기의 mode·focus·refresh 처리기가 남던 것도 `kind-registry.ts`에서 함께 해제한다.
   - 결과: rendered에서 F4 → editor, 곧바로 F3 → rendered, 다시 F4가 연달아 동작한다. 상태표시줄 버튼으로 바꾼 직후에도 F3/F4가 듣는다.

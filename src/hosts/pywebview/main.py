@@ -594,10 +594,20 @@ WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 800
 
 try:
-    from .window_chrome import patch_drag_move, enable_native_window_management
-    patch_drag_move()
-except Exception:
+    # The frozen entry point has no package context for relative imports.
+    from src.hosts.pywebview.window_chrome import patch_drag_move, enable_native_window_management
+except Exception as error:
     enable_native_window_management = None
+    if sys.stderr is not None:
+        sys.stderr.write(f"[pywebview] Native window management unavailable: {error}\n")
+        sys.stderr.flush()
+else:
+    try:
+        patch_drag_move()
+    except Exception as error:
+        if sys.stderr is not None:
+            sys.stderr.write(f"[pywebview] Drag move patch unavailable: {error}\n")
+            sys.stderr.flush()
 
 
 def main():
@@ -643,8 +653,10 @@ def main():
             if handle is not None:
                 try:
                     enable_native_window_management(handle.ToInt32())
-                except Exception:
-                    pass
+                except Exception as error:
+                    if sys.stderr is not None:
+                        sys.stderr.write(f"[pywebview] Native window management setup failed: {error}\n")
+                        sys.stderr.flush()
 
     window.events.shown += on_shown
 

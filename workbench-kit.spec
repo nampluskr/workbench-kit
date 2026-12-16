@@ -30,7 +30,7 @@ for pkg in ('winpty', 'webview', 'clr_loader'):
 
 a = Analysis(
     ['src/hosts/pywebview/main.py'],
-    pathex=[],
+    pathex=[SPECPATH],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

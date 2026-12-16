@@ -34,6 +34,7 @@ _GWLP_WNDPROC = -4
 _WS_THICKFRAME = 0x00040000
 _WS_MAXIMIZEBOX = 0x00010000
 _WM_NCCALCSIZE = 0x0083
+_WM_GETMINMAXINFO = 0x0024
 # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED
 _SWP_FLAGS = 0x0001 | 0x0002 | 0x0004 | 0x0020
 
@@ -46,7 +47,21 @@ _WNDPROC = ctypes.WINFUNCTYPE(
 _installed = {}
 
 
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+class _MINMAXINFO(ctypes.Structure):
+    _fields_ = [("ptReserved", wintypes.POINT), ("ptMaxSize", wintypes.POINT),
+                ("ptMaxPosition", wintypes.POINT), ("ptMinTrackSize", wintypes.POINT),
+                ("ptMaxTrackSize", wintypes.POINT)]
+
+
 def _prepare(user32):
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user32.MonitorFromWindow.restype = wintypes.HANDLE
+    user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)]
     user32.GetWindowLongPtrW.restype = ctypes.c_void_p
     user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.SetWindowLongPtrW.restype = ctypes.c_void_p
@@ -108,6 +123,18 @@ def enable_native_window_management(hwnd):
     original = user32.GetWindowLongPtrW(wintypes.HWND(hwnd), _GWLP_WNDPROC)
 
     def _wndproc(window, message, wparam, lparam):
+        if message == _WM_GETMINMAXINFO:
+            result = user32.CallWindowProcW(original, window, message, wparam, lparam)
+            monitor = user32.MonitorFromWindow(window, 2)  # MONITOR_DEFAULTTONEAREST
+            info = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+            if user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                bounds = ctypes.cast(lparam, ctypes.POINTER(_MINMAXINFO)).contents
+                # No non-client border: the whole maximized window must fit the work area.
+                bounds.ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left
+                bounds.ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top
+                bounds.ptMaxSize.x = info.rcWork.right - info.rcWork.left
+                bounds.ptMaxSize.y = info.rcWork.bottom - info.rcWork.top
+            return result
         if message == _WM_NCCALCSIZE and wparam:
             return 0  # No non-client area -> keeps frameless appearance without restoring titlebar/borders
         return user32.CallWindowProcW(original, window, message, wparam, lparam)
